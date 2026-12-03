@@ -30,6 +30,7 @@ import {
   RefreshCw,
   KeyRound,
   Phone,
+  Download,
 } from "lucide-react";
 
 interface AdminPaymentsClientProps {
@@ -423,6 +424,72 @@ export default function AdminPaymentsClient({
     setTimeout(() => setCopiedAccount(null), 2000);
   };
 
+  const handleDownloadCsv = async () => {
+    if (filteredOrders.length === 0) {
+      await showAlert("Tidak ada data pembayaran pada filter saat ini untuk diunduh.", "info", "Data Kosong");
+      return;
+    }
+
+    const escapeCsv = (val: unknown) => {
+      const str = String(val ?? "");
+      if (/[",\n\r]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const headers = [
+      "No. Pesanan",
+      "Tanggal Dibuat",
+      "Nama Pengguna",
+      "Email Pengguna",
+      "Paket",
+      "Kuota Ditambahkan",
+      "Nominal (Rp)",
+      "Metode Pembayaran",
+      "Atas Nama Pengirim",
+      "Status",
+      "Tanggal Verifikasi",
+      "Alasan Penolakan",
+    ];
+
+    const statusLabelMap: Record<string, string> = {
+      approved: "Disetujui",
+      rejected: "Ditolak",
+      pending: "Menunggu",
+    };
+
+    const rows = filteredOrders.map((order) => [
+      order.orderNumber,
+      new Date(order.createdAt).toLocaleString("id-ID"),
+      order.user?.name || "-",
+      order.user?.email || "-",
+      order.packageName,
+      order.quotaAdded,
+      order.price,
+      order.paymentMethod,
+      order.accountHolder || "-",
+      statusLabelMap[order.status] || order.status,
+      order.verifiedAt ? new Date(order.verifiedAt).toLocaleString("id-ID") : "-",
+      order.rejectionReason || "-",
+    ]);
+
+    const csvContent =
+      "\uFEFF" +
+      [headers.map(escapeCsv).join(","), ...rows.map((row) => row.map(escapeCsv).join(","))].join("\r\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const today = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.setAttribute("download", `data-pembayaran-quicklaunch-${filter}-${today}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Console Header */}
@@ -594,15 +661,27 @@ export default function AdminPaymentsClient({
               </button>
             </div>
 
-            <div className="relative min-w-[240px]">
-              <Search className="h-4 w-4 absolute left-3 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari no. pesanan, nama, bank..."
-                className="w-full min-h-[38px] pl-9 pr-3 rounded-xl border border-slate-200 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
-              />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:min-w-[240px]">
+                <Search className="h-4 w-4 absolute left-3 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari no. pesanan, nama, bank..."
+                  className="w-full min-h-[38px] pl-9 pr-3 rounded-xl border border-slate-200 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDownloadCsv}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition-colors shrink-0 cursor-pointer"
+                title="Download data pembayaran sesuai filter ke format CSV"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download CSV</span>
+              </button>
             </div>
           </div>
 
